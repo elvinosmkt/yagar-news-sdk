@@ -30,23 +30,28 @@ export const YagarNewsFeed: React.FC<YagarNewsFeedProps> = ({ theme = 'dark', ar
     setTimeout(() => setSelectedArticle(null), 300); // Wait for transition
   };
 
-  // Simulate AI News Generation / Real News Fetch
+  // Fetch news via server proxy (production) or direct API (dev)
   const handleGenerateNews = async () => {
     setIsGenerating(true);
     setGenerationProgress(15);
-    
-    const API_KEY = '23a19203e1b941f997df0fa22f4660b3';
-    
+
+    const isDev = import.meta.env.DEV;
+    const API_KEY = isDev ? '23a19203e1b941f997df0fa22f4660b3' : null;
+
+    const newsUrl = (category: string) =>
+      isDev
+        ? `https://newsapi.org/v2/top-headlines?country=br&category=${category}&pageSize=4&apiKey=${API_KEY}`
+        : `/api/news?category=${category}`;
+
     try {
       setGenerationProgress(30);
-      
-      // Perform parallel fetches for all categories from NewsAPI
+
       const [ecoRes, polRes, tecRes, espRes, gerRes] = await Promise.all([
-        fetch(`https://newsapi.org/v2/top-headlines?country=br&category=business&pageSize=4&apiKey=${API_KEY}`),
-        fetch(`https://newsapi.org/v2/top-headlines?country=br&category=entertainment&pageSize=4&apiKey=${API_KEY}`),
-        fetch(`https://newsapi.org/v2/top-headlines?country=br&category=technology&pageSize=4&apiKey=${API_KEY}`),
-        fetch(`https://newsapi.org/v2/top-headlines?country=br&category=sports&pageSize=4&apiKey=${API_KEY}`),
-        fetch(`https://newsapi.org/v2/top-headlines?country=br&category=general&pageSize=4&apiKey=${API_KEY}`)
+        fetch(newsUrl('business')),
+        fetch(newsUrl('entertainment')),
+        fetch(newsUrl('technology')),
+        fetch(newsUrl('sports')),
+        fetch(newsUrl('general')),
       ]);
 
       setGenerationProgress(60);
