@@ -30,25 +30,43 @@ export const YagarNewsFeed: React.FC<YagarNewsFeedProps> = ({ theme = 'dark', ar
     setTimeout(() => setSelectedArticle(null), 300); // Wait for transition
   };
 
-  // Fetch news via server proxy (production) or direct API (dev)
   const handleGenerateNews = async () => {
     setIsGenerating(true);
     setGenerationProgress(15);
 
+    // Dev: chama GNews direto (CORS liberado pelo GNews)
+    // Prod: chama proxy /api/news que tenta GNews → RSS Agência Brasil
     const isDev = import.meta.env.DEV;
-    const API_KEY = isDev ? '23a19203e1b941f997df0fa22f4660b3' : null;
+    const GNEWS_KEY = 'a98753c78f7496aa29549d5852092d35';
+    const GNEWS_TOPICS: Record<string, string> = {
+      business: 'business', politics: 'nation', technology: 'technology',
+      sports: 'sports', general: 'general',
+    };
 
     const newsUrl = (category: string) =>
       isDev
-        ? `https://newsapi.org/v2/top-headlines?country=br&category=${category}&pageSize=4&apiKey=${API_KEY}`
+        ? `https://gnews.io/api/v4/top-headlines?topic=${GNEWS_TOPICS[category]}&lang=pt&country=br&max=4&token=${GNEWS_KEY}`
         : `/api/news?category=${category}`;
+
+    const mapArticles = (articles: any[], category: NewsCategory): Article[] =>
+      (articles ?? [])
+        .filter(art => art.title && art.url)
+        .map((art, idx) => ({
+          id: `${category.toLowerCase()}-${idx}-${Date.now()}`,
+          title: art.title,
+          category,
+          summary: art.description ?? art.content ?? 'Resumo não disponível.',
+          fullArticleUrl: art.url,
+          publishedAt: art.publishedAt ?? new Date().toISOString(),
+          imageUrl: art.urlToImage ?? art.image ?? 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=600',
+        }));
 
     try {
       setGenerationProgress(30);
 
       const [ecoRes, polRes, tecRes, espRes, gerRes] = await Promise.all([
         fetch(newsUrl('business')),
-        fetch(newsUrl('entertainment')),
+        fetch(newsUrl('politics')),
         fetch(newsUrl('technology')),
         fetch(newsUrl('sports')),
         fetch(newsUrl('general')),
@@ -57,50 +75,23 @@ export const YagarNewsFeed: React.FC<YagarNewsFeedProps> = ({ theme = 'dark', ar
       setGenerationProgress(60);
 
       const [ecoData, polData, tecData, espData, gerData] = await Promise.all([
-        ecoRes.json(),
-        polRes.json(),
-        tecRes.json(),
-        espRes.json(),
-        gerRes.json()
+        ecoRes.json(), polRes.json(), tecRes.json(), espRes.json(), gerRes.json(),
       ]);
 
       setGenerationProgress(80);
-
-      // Check if API returned errors (e.g. rate limit, key issues)
-      if (ecoData.status === 'error' || polData.status === 'error') {
-        throw new Error('NewsAPI returned an error state');
-      }
-
-      // Map NewsAPI articles to our custom Article type
-      const mapArticles = (articles: any[], category: NewsCategory): Article[] => {
-        return (articles || [])
-          .filter(art => art.title && art.title !== '[Removed]')
-          .map((art, idx) => ({
-            id: `${category.toLowerCase()}-${idx}-${Date.now()}`,
-            title: art.title,
-            category: category,
-            summary: art.description || art.content || 'Resumo não disponível para esta matéria. Clique no botão abaixo para ler na íntegra.',
-            fullArticleUrl: art.url,
-            publishedAt: art.publishedAt || new Date().toISOString(),
-            imageUrl: art.urlToImage || 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=600'
-          }));
-      };
 
       const realArticles = [
         ...mapArticles(ecoData.articles, 'Economia'),
         ...mapArticles(polData.articles, 'Política'),
         ...mapArticles(tecData.articles, 'Tecnologia'),
         ...mapArticles(espData.articles, 'Esportes'),
-        ...mapArticles(gerData.articles, 'Geral')
+        ...mapArticles(gerData.articles, 'Geral'),
       ];
 
       setGenerationProgress(95);
 
-      if (realArticles.length === 0) {
-        throw new Error('No articles fetched');
-      }
+      if (realArticles.length === 0) throw new Error('Nenhum artigo retornado');
 
-      // Successful fetch! Update articles
       setTimeout(() => {
         setCurrentArticles(realArticles);
         setIsGenerating(false);
@@ -108,16 +99,10 @@ export const YagarNewsFeed: React.FC<YagarNewsFeedProps> = ({ theme = 'dark', ar
       }, 500);
 
     } catch (error) {
-      console.warn('Falha ao buscar NewsAPI. Usando notícias de reserva (Mock):', error);
-      
-      // Fallback mechanism: shuffle/update timestamps of existing mock articles as reserve
+      console.warn('Falha ao buscar notícias. Usando mock de reserva:', error);
       setGenerationProgress(70);
       setTimeout(() => {
-        const updatedMock = articles.map(art => ({
-          ...art,
-          publishedAt: new Date().toISOString()
-        }));
-        setCurrentArticles(updatedMock);
+        setCurrentArticles(articles.map(art => ({ ...art, publishedAt: new Date().toISOString() })));
         setIsGenerating(false);
         setGenerationProgress(0);
       }, 1000);
